@@ -1,0 +1,1846 @@
+<!-- Copyright (c) 2026 Arafat. All rights reserved. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>K9-RAILGUN 3D // SIM_V0.4_NEON</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --neon-cyan: #00f3ff;
+            --neon-magenta: #ff007f;
+            --neon-amber: #ffaa00;
+            --neon-lime: #39ff14;
+            --bg-dark: #04060c;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-dark);
+            color: #e2f1f8;
+            font-family: 'JetBrains Mono', monospace;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        .font-display {
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        /* Subtle Cyberpunk Vignette & Scanline */
+        .crt-vignette {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 35;
+            background:
+                linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.18) 50%),
+                radial-gradient(circle at center, transparent 60%, rgba(0, 0, 0, 0.72) 100%);
+            background-size: 100% 3px, 100% 100%;
+        }
+
+        /* Custom Range Sliders */
+        input[type="range"].cyber-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 6px;
+            background: #101726;
+            border-radius: 999px;
+            border: 1px solid rgba(0, 243, 255, 0.35);
+            outline: none;
+        }
+
+        input[type="range"].cyber-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            background: var(--neon-cyan);
+            cursor: pointer;
+            box-shadow: 0 0 10px var(--neon-cyan);
+        }
+
+        input[type="range"].cyber-slider-magenta::-webkit-slider-thumb {
+            background: var(--neon-magenta);
+            box-shadow: 0 0 10px var(--neon-magenta);
+        }
+
+        .cursor-blink::after {
+            content: '▋';
+            animation: blink 0.85s infinite;
+            color: var(--neon-lime);
+            margin-left: 3px;
+        }
+
+        @keyframes blink {
+            0%, 49% { opacity: 1; }
+            50%, 100% { opacity: 0; }
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+    </style>
+</head>
+<body class="relative w-full h-full overflow-hidden">
+
+    <!-- Vignette Overlay -->
+    <div class="crt-vignette"></div>
+
+    <!-- 3D WebGL Canvas Container -->
+    <div id="canvasContainer" class="fixed inset-0 w-full h-full"></div>
+
+    <!-- TOP TELEMETRY HUD & BUGGED DEV TERMINAL -->
+    <div class="fixed inset-x-0 top-0 z-20 p-2 sm:p-3 flex flex-col gap-2 pointer-events-none">
+
+        <!-- Main Holographic Telemetry Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-[#070b16]/85 border border-cyan-500/40 rounded-xl px-3 py-2 backdrop-blur-md shadow-[0_0_25px_rgba(0,243,255,0.14)]">
+
+            <!-- Left: Unit Status & Brace Indicator -->
+            <div class="flex items-center gap-3 sm:gap-5">
+                <div class="flex items-center gap-2">
+                    <div class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse shadow-[0_0_10px_#00f3ff]"></div>
+                    <div>
+                        <div class="font-display text-xs sm:text-sm font-black tracking-wider text-white">K9-RAILGUN <span class="text-cyan-400">3D</span></div>
+                        <div id="braceStatusText" class="text-[10px] font-bold text-cyan-300">STANCE: AGILE</div>
+                    </div>
+                </div>
+
+                <!-- Capacitor Charge Bar -->
+                <div class="flex flex-col">
+                    <div class="flex justify-between text-[10px] font-bold text-fuchsia-300 mb-0.5">
+                        <span id="chargeLabel">RAILGUN CHARGE</span>
+                        <span id="chargePctText">0%</span>
+                    </div>
+                    <div class="w-28 sm:w-40 h-2.5 bg-gray-950 rounded-full overflow-hidden border border-fuchsia-500/40">
+                        <div id="chargeBar" class="h-full bg-gradient-to-r from-cyan-400 via-fuchsia-500 to-white transition-all duration-75" style="width: 0%;"></div>
+                    </div>
+                </div>
+
+                <!-- Velocity & G-Force Readout -->
+                <div class="hidden sm:flex items-center gap-4 border-l border-gray-800 pl-4">
+                    <div>
+                        <div class="text-[9px] text-gray-400 uppercase">Velocity</div>
+                        <div id="velText" class="font-display text-xs font-bold text-cyan-300">0.0 m/s</div>
+                    </div>
+                    <div>
+                        <div class="text-[9px] text-gray-400 uppercase">Recoil Impulse</div>
+                        <div id="gForceText" class="font-display text-xs font-bold text-amber-400">0.0 G</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Center: Neutralized Counter & Active Patch Pill -->
+            <div class="flex items-center gap-3 sm:gap-5">
+                <div class="text-center">
+                    <div class="text-[9px] text-gray-400 uppercase">Neutralized</div>
+                    <div id="killsText" class="font-display text-sm sm:text-base font-black text-amber-400">00</div>
+                </div>
+                <div id="activePatchBadge" class="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-lime-950/80 border border-lime-400/60 text-lime-300 text-[10px] font-bold">
+                    <span class="w-1.5 h-1.5 rounded-full bg-lime-400 animate-ping"></span>
+                    <span id="activePatchName">NOMINAL_KERNEL</span>
+                </div>
+            </div>
+
+            <!-- Right: Action Toggles -->
+            <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+                <button id="slowMoBtn" class="px-2.5 py-1.5 rounded-lg text-[10px] sm:text-xs font-bold border border-fuchsia-400/60 bg-fuchsia-950/50 text-fuchsia-300 hover:bg-fuchsia-400 hover:text-black transition">
+                    BULLET-TIME: OFF
+                </button>
+                <button id="toggleDevDrawerBtn" class="px-2.5 py-1.5 rounded-lg text-[10px] sm:text-xs font-bold border border-lime-400/70 bg-lime-950/60 text-lime-300 hover:bg-lime-400 hover:text-black transition">
+                    DEV SANDBOX
+                </button>
+                <button id="muteBtn" class="px-2 py-1.5 rounded-lg text-[10px] sm:text-xs font-bold border border-gray-600 bg-gray-900/80 text-gray-300 hover:border-white transition">
+                    SFX: ON
+                </button>
+            </div>
+        </div>
+
+        <!-- Live Bugged Dev -> Gemini 4 Neon Terminal Ticker -->
+        <div class="flex items-center justify-between gap-2 bg-[#050811]/90 border-l-4 border-lime-400 rounded-r-xl px-3 py-1.5 shadow-[0_0_15px_rgba(57,255,20,0.12)]">
+            <div class="flex items-center gap-2 overflow-hidden">
+                <span class="px-1.5 py-0.5 text-[10px] font-extrabold bg-lime-400 text-black rounded shrink-0">BUGGED_DEV &gt; GEMINI 4 NEON</span>
+                <p id="devTickerText" class="text-xs sm:text-sm text-lime-300 truncate cursor-blink font-mono">
+                    "yo gemini 4 neon, push the robo-dog railgun sim to full 3D with real IK legs!"
+                </p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0 pointer-events-auto">
+                <button id="nextDevBugBtn" class="px-2.5 py-0.5 rounded text-[10px] font-bold bg-fuchsia-600/30 border border-fuchsia-400 text-fuchsia-200 hover:bg-fuchsia-500 hover:text-black transition">
+                    INJECT DEV PATCH ↻
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- COLLAPSIBLE DEV SANDBOX DRAWER -->
+    <div id="devDrawer" class="fixed right-3 top-28 z-30 w-72 sm:w-80 bg-[#080c17]/95 border border-lime-400/60 rounded-2xl p-4 shadow-[0_0_40px_rgba(0,0,0,0.88)] backdrop-blur-md hidden">
+        <div class="flex items-center justify-between border-b border-gray-800 pb-2 mb-3">
+            <span class="font-display text-xs font-black text-lime-400 tracking-wider">// 3D KERNEL SANDBOX</span>
+            <button id="closeDevDrawerBtn" class="text-xs text-gray-400 hover:text-white px-1.5">✕</button>
+        </div>
+
+        <div class="space-y-3.5 text-xs">
+            <div>
+                <div class="flex justify-between mb-1">
+                    <span class="text-cyan-300 font-bold">RAILGUN RECOIL IMPULSE</span>
+                    <span id="recoilLabel" class="text-white font-bold">1.0x</span>
+                </div>
+                <input id="recoilSlider" type="range" min="0" max="4" step="0.25" value="1.0" class="cyber-slider">
+            </div>
+
+            <div>
+                <div class="flex justify-between mb-1">
+                    <span class="text-fuchsia-300 font-bold">BEAM POWER &amp; BLAST</span>
+                    <span id="powerLabel" class="text-white font-bold">1.0x</span>
+                </div>
+                <input id="powerSlider" type="range" min="0.5" max="3" step="0.25" value="1.0" class="cyber-slider cyber-slider-magenta">
+            </div>
+
+            <div>
+                <div class="flex justify-between mb-1">
+                    <span class="text-amber-300 font-bold">CHAMBER GRAVITY</span>
+                    <span id="gravLabel" class="text-white font-bold">1.0G</span>
+                </div>
+                <input id="gravSlider" type="range" min="0.2" max="2.0" step="0.1" value="1.0" class="cyber-slider">
+            </div>
+
+            <div class="pt-2 border-t border-gray-800 grid grid-cols-2 gap-2">
+                <button id="spawnWaveBtn" class="py-1.5 px-2 rounded-lg bg-rose-950/70 border border-rose-500/50 text-rose-200 font-bold hover:bg-rose-500 hover:text-black transition">
+                    + DRONE WAVE
+                </button>
+                <button id="spawnCratesBtn" class="py-1.5 px-2 rounded-lg bg-cyan-950/70 border border-cyan-500/50 text-cyan-200 font-bold hover:bg-cyan-500 hover:text-black transition">
+                    + SUPPLY CRATES
+                </button>
+                <button id="spawnBarrelsBtn" class="py-1.5 px-2 rounded-lg bg-amber-950/70 border border-amber-500/50 text-amber-200 font-bold hover:bg-amber-500 hover:text-black transition">
+                    + TNT BARRELS
+                </button>
+                <button id="resetNominalBtn" class="py-1.5 px-2 rounded-lg bg-gray-900 border border-gray-600 text-gray-300 font-bold hover:bg-white hover:text-black transition">
+                    RESET NOMINAL
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- BOTTOM CONTROLS BAR & MOBILE TOUCH CONTROLS -->
+    <div class="fixed inset-x-0 bottom-2 z-20 px-3 flex flex-col sm:flex-row items-center justify-between gap-2 pointer-events-none">
+        <div class="bg-[#070b16]/85 border border-gray-800 rounded-xl px-3.5 py-1.5 text-[10px] sm:text-xs text-gray-300 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 backdrop-blur-sm">
+            <span><strong class="text-cyan-400">[WASD]</strong> Move / Strafe</span>
+            <span><strong class="text-cyan-400">[SPACE]</strong> Jump / Thruster</span>
+            <span><strong class="text-amber-400">[S / SHIFT / C]</strong> Anchor Claws (Brace)</span>
+            <span><strong class="text-fuchsia-400">[HOLD LMB]</strong> Charge &amp; Fire Railgun</span>
+            <span><strong class="text-lime-400">[RMB DRAG / Q E]</strong> Orbit Camera</span>
+        </div>
+
+        <!-- Mobile Controls -->
+        <div class="flex sm:hidden items-center gap-2 pointer-events-auto">
+            <button id="mFwdBtn" class="w-11 h-11 rounded-xl bg-cyan-950/85 border border-cyan-400 text-cyan-200 font-bold">▲</button>
+            <button id="mLeftBtn" class="w-11 h-11 rounded-xl bg-cyan-950/85 border border-cyan-400 text-cyan-200 font-bold">◀</button>
+            <button id="mRightBtn" class="w-11 h-11 rounded-xl bg-cyan-950/85 border border-cyan-400 text-cyan-200 font-bold">▶</button>
+            <button id="mJumpBtn" class="px-2.5 h-11 rounded-xl bg-cyan-950/85 border border-cyan-400 text-cyan-200 text-xs font-bold">JUMP</button>
+            <button id="mBraceBtn" class="px-2.5 h-11 rounded-xl bg-amber-950/85 border border-amber-400 text-amber-200 text-xs font-bold">BRACE</button>
+            <button id="mFireBtn" class="px-3 h-11 rounded-xl bg-fuchsia-950/85 border border-fuchsia-400 text-fuchsia-200 text-xs font-bold">FIRE</button>
+        </div>
+    </div>
+
+    <!-- START / BOOT OVERLAY -->
+    <div id="bootOverlay" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+        <div class="max-w-xl w-full bg-[#070b16]/95 border-2 border-cyan-400/75 rounded-2xl p-6 sm:p-8 shadow-[0_0_60px_rgba(0,243,255,0.28)] text-center">
+            <div class="inline-block px-3 py-1 mb-3 rounded-full bg-fuchsia-500/20 border border-fuchsia-400 text-fuchsia-300 text-xs font-bold tracking-widest">
+                THREE.JS 3D ROBOTICS &amp; BALLISTICS TESTBED
+            </div>
+            <h1 class="font-display text-2xl sm:text-4xl font-black text-white tracking-wider mb-2">
+                K9-RAILGUN 3D <span class="text-cyan-400">// SIM_V0.4_NEON</span>
+            </h1>
+            <p class="text-xs sm:text-sm text-gray-300 mb-5 leading-relaxed">
+                Full 3D articulated quadruped with real-time 2-bone Inverse Kinematics, 3-axis dorsal electromagnetic railgun, destructible physics sandboxes, and Newtonian 3D recoil propulsion.
+            </p>
+
+            <div class="bg-black/80 border border-lime-500/40 rounded-xl p-3.5 mb-6 text-left text-xs text-lime-300 font-mono space-y-1">
+                <div class="text-gray-500">// BUGGED_DEV -&gt; GEMINI 4 NEON:</div>
+                <div>&gt; "yo gemini 4 neon, push the robo-dog railgun sim into full 3D!"</div>
+                <div>&gt; "give it 4 real IK legs, ramps, explosive barrels &amp; railgun-rocket-jumping"</div>
+            </div>
+
+            <button id="bootSimBtn" class="w-full py-3.5 px-6 rounded-xl font-display font-black text-base tracking-widest bg-cyan-400 text-black hover:bg-white shadow-[0_0_30px_rgba(0,243,255,0.65)] transition cursor-pointer">
+                INITIALIZE 3D CHAMBER
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * K9-RAILGUN 3D // SIM_V0.4_NEON
+         * Self-Contained 3D Robotics Quadruped IK, Dorsal Railgun & Destructible Physics Simulation
+         */
+
+        // ==========================================
+        // 1. PROCEDURAL WEB AUDIO ENGINE
+        // ==========================================
+        class CyberAudio3D {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+                this.chargeOsc = null;
+                this.chargeGain = null;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioCtx();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                if (this.muted) this.stopCharge();
+                return this.muted;
+            }
+
+            updateCharge(ratio) {
+                if (this.muted || !this.ctx || ratio <= 0.02) {
+                    this.stopCharge();
+                    return;
+                }
+                const now = this.ctx.currentTime;
+                if (!this.chargeOsc) {
+                    this.chargeOsc = this.ctx.createOscillator();
+                    this.chargeGain = this.ctx.createGain();
+                    this.chargeOsc.type = 'sawtooth';
+                    this.chargeOsc.frequency.setValueAtTime(95, now);
+                    this.chargeGain.gain.setValueAtTime(0.01, now);
+                    this.chargeOsc.connect(this.chargeGain);
+                    this.chargeGain.connect(this.ctx.destination);
+                    this.chargeOsc.start(now);
+                }
+                const freq = 105 + Math.pow(ratio, 1.55) * 980;
+                this.chargeOsc.frequency.setTargetAtTime(freq, now, 0.03);
+                this.chargeGain.gain.setTargetAtTime(0.03 + ratio * 0.08, now, 0.03);
+            }
+
+            stopCharge() {
+                if (this.chargeOsc) {
+                    try {
+                        this.chargeOsc.stop();
+                        this.chargeOsc.disconnect();
+                    } catch (e) {}
+                    this.chargeOsc = null;
+                    this.chargeGain = null;
+                }
+            }
+
+            playRailgunDischarge(power = 1.0) {
+                this.stopCharge();
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+
+                // Sub-bass thunderous thump
+                const sub = this.ctx.createOscillator();
+                const subGain = this.ctx.createGain();
+                sub.type = 'sine';
+                sub.frequency.setValueAtTime(175 + power * 65, now);
+                sub.frequency.exponentialRampToValueAtTime(26, now + 0.52);
+                subGain.gain.setValueAtTime(0.4 * Math.min(1.4, power), now);
+                subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+                sub.connect(subGain);
+                subGain.connect(this.ctx.destination);
+                sub.start(now);
+                sub.stop(now + 0.55);
+
+                // High-energy electromagnetic snap
+                const dur = 0.36;
+                const bufSize = this.ctx.sampleRate * dur;
+                const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+                const data = buf.getChannelData(0);
+                for (let i = 0; i < bufSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufSize, 1.4);
+                }
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buf;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(1600, now);
+                filter.frequency.exponentialRampToValueAtTime(240, now + dur);
+
+                const nGain = this.ctx.createGain();
+                nGain.gain.setValueAtTime(0.32, now);
+                nGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+                noise.connect(filter);
+                filter.connect(nGain);
+                nGain.connect(this.ctx.destination);
+                noise.start(now);
+            }
+
+            playServoStep(braced = false) {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(braced ? 115 : 230 + Math.random() * 45, now);
+                osc.frequency.exponentialRampToValueAtTime(48, now + 0.045);
+                gain.gain.setValueAtTime(braced ? 0.08 : 0.035, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.045);
+            }
+
+            playExplosion() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const dur = 0.42;
+                const bufSize = this.ctx.sampleRate * dur;
+                const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+                const data = buf.getChannelData(0);
+                for (let i = 0; i < bufSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufSize, 1.8);
+                }
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buf;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(480, now);
+                filter.frequency.exponentialRampToValueAtTime(55, now + dur);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.28, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start(now);
+            }
+        }
+
+        const audio = new CyberAudio3D();
+
+        // ==========================================
+        // 2. THREE.JS SCENE, LIGHTING & CAMERA SETUP
+        // ==========================================
+        const container = document.getElementById('canvasContainer');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x04060c);
+        scene.fog = new THREE.FogExp2(0x04060c, 0.0115);
+
+        const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 220);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.25;
+        container.appendChild(renderer.domElement);
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Dramatic Cyberpunk Robotics Lab Lighting
+        const hemiLight = new THREE.HemisphereLight(0x38bdf8, 0x090d16, 0.75);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xe0f7ff, 1.35);
+        dirLight.position.set(24, 38, 22);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        dirLight.shadow.camera.near = 5;
+        dirLight.shadow.camera.far = 110;
+        const dShadow = 42;
+        dirLight.shadow.camera.left = -dShadow;
+        dirLight.shadow.camera.right = dShadow;
+        dirLight.shadow.camera.top = dShadow;
+        dirLight.shadow.camera.bottom = -dShadow;
+        dirLight.shadow.bias = -0.0005;
+        scene.add(dirLight);
+
+        // Accent Neon Rim Lights
+        const cyanRimLight = new THREE.PointLight(0x00f3ff, 1.8, 60);
+        cyanRimLight.position.set(-28, 14, -28);
+        scene.add(cyanRimLight);
+
+        const magentaRimLight = new THREE.PointLight(0xff007f, 1.8, 60);
+        magentaRimLight.position.set(28, 14, 28);
+        scene.add(magentaRimLight);
+
+        // ==========================================
+        // 3. MULTI-TIERED 3D ARENA & HEIGHTMAP LOGIC
+        // ==========================================
+        const ARENA_HALF = 42;
+
+        // Shared Materials
+        const matDarkSteel = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.75 });
+        const matCarbon = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.38, metalness: 0.82 });
+        const matArmorSlate = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.32, metalness: 0.85 });
+        const matNeonCyan = new THREE.MeshStandardMaterial({ color: 0x00f3ff, emissive: 0x00f3ff, emissiveIntensity: 1.8, roughness: 0.2 });
+        const matNeonMagenta = new THREE.MeshStandardMaterial({ color: 0xff007f, emissive: 0xff007f, emissiveIntensity: 1.8, roughness: 0.2 });
+        const matNeonAmber = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: 0xffaa00, emissiveIntensity: 1.5, roughness: 0.25 });
+
+        // Floor Plane & Neon Cyber Grid
+        const floorGeo = new THREE.PlaneGeometry(ARENA_HALF * 2, ARENA_HALF * 2);
+        const floorMesh = new THREE.Mesh(floorGeo, matDarkSteel);
+        floorMesh.rotation.x = -Math.PI / 2;
+        floorMesh.receiveShadow = true;
+        scene.add(floorMesh);
+
+        const gridHelper = new THREE.GridHelper(ARENA_HALF * 2, 42, 0x00f3ff, 0x0e2439);
+        gridHelper.position.y = 0.02;
+        scene.add(gridHelper);
+
+        // Arena Perimeter Neon Boundary Walls
+        function buildArenaBoundaries() {
+            const wallHeight = 5.5;
+            const postPositions = [
+                [-ARENA_HALF, -ARENA_HALF], [ARENA_HALF, -ARENA_HALF],
+                [ARENA_HALF, ARENA_HALF], [-ARENA_HALF, ARENA_HALF]
+            ];
+            postPositions.forEach(([px, pz]) => {
+                const pylon = new THREE.Mesh(new THREE.BoxGeometry(1.4, wallHeight + 2, 1.4), matCarbon);
+                pylon.position.set(px, (wallHeight + 2) / 2, pz);
+                pylon.castShadow = true;
+                scene.add(pylon);
+
+                const beacon = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.5, 1.55), matNeonCyan);
+                beacon.position.set(px, wallHeight + 1.5, pz);
+                scene.add(beacon);
+            });
+
+            // Glowing Laser Barrier Rails along edges
+            const railGeoX = new THREE.BoxGeometry(ARENA_HALF * 2, 0.14, 0.14);
+            const railGeoZ = new THREE.BoxGeometry(0.14, 0.14, ARENA_HALF * 2);
+            [1.4, 3.2].forEach((ry, idx) => {
+                const railMat = idx === 0 ? matNeonCyan : matNeonMagenta;
+                const rN = new THREE.Mesh(railGeoX, railMat); rN.position.set(0, ry, -ARENA_HALF); scene.add(rN);
+                const rS = new THREE.Mesh(railGeoX, railMat); rS.position.set(0, ry, ARENA_HALF); scene.add(rS);
+                const rW = new THREE.Mesh(railGeoZ, railMat); rW.position.set(-ARENA_HALF, ry, 0); scene.add(rW);
+                const rE = new THREE.Mesh(railGeoZ, railMat); rE.position.set(ARENA_HALF, ry, 0); scene.add(rE);
+            });
+        }
+        buildArenaBoundaries();
+
+        // Multi-Tiered Platforms & Ramps Definition (used for both 3D Meshes & Exact Ground/IK Height Queries)
+        const platforms = [
+            // Central Elevated Command Dais
+            { minX: -7, maxX: 7, minZ: -7, maxZ: 7, height: 2.2, color: 0x00f3ff },
+            // West Ramp leading up to Central Dais
+            { minX: -15, maxX: -7, minZ: -4.5, maxZ: 4.5, height: 2.2, rampDir: '+X', color: 0x00f3ff },
+            // East Ramp leading up to Central Dais
+            { minX: 7, maxX: 15, minZ: -4.5, maxZ: 4.5, height: 2.2, rampDir: '-X', color: 0x00f3ff },
+            // North High Sniper Deck (Great for Railgun-Rocket-Jumping!)
+            { minX: -12, maxX: 12, minZ: -32, maxZ: -21, height: 4.6, color: 0xff007f },
+            // South-East Testing Pad
+            { minX: 18, maxX: 32, minZ: 16, maxZ: 30, height: 3.0, color: 0xffaa00 }
+        ];
+
+        function buildArenaPlatforms() {
+            platforms.forEach(p => {
+                const w = p.maxX - p.minX;
+                const d = p.maxZ - p.minZ;
+                const cx = (p.minX + p.maxX) * 0.5;
+                const cz = (p.minZ + p.maxZ) * 0.5;
+                const trimMat = new THREE.MeshStandardMaterial({
+                    color: p.color,
+                    emissive: p.color,
+                    emissiveIntensity: 1.5
+                });
+
+                if (!p.rampDir) {
+                    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, p.height, d), matCarbon);
+                    mesh.position.set(cx, p.height * 0.5, cz);
+                    mesh.castShadow = true;
+                    mesh.receiveShadow = true;
+                    scene.add(mesh);
+
+                    // Glowing perimeter trim
+                    const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, 0.14, d + 0.12), trimMat);
+                    trim.position.set(cx, p.height - 0.05, cz);
+                    scene.add(trim);
+                } else {
+                    // Build Wedge Ramp Geometry
+                    const shape = new THREE.Shape();
+                    if (p.rampDir === '+X') {
+                        shape.moveTo(-w / 2, 0);
+                        shape.lineTo(w / 2, 0);
+                        shape.lineTo(w / 2, p.height);
+                        shape.closePath();
+                    } else {
+                        shape.moveTo(-w / 2, 0);
+                        shape.lineTo(w / 2, 0);
+                        shape.lineTo(-w / 2, p.height);
+                        shape.closePath();
+                    }
+                    const extrudeSettings = { depth: d, bevelEnabled: false };
+                    const geo = new THREE.ExtrudeGeometry(shape, extrudeSettings);
+                    geo.translate(0, 0, -d / 2);
+                    const rampMesh = new THREE.Mesh(geo, matCarbon);
+                    rampMesh.position.set(cx, 0, cz);
+                    rampMesh.castShadow = true;
+                    rampMesh.receiveShadow = true;
+                    scene.add(rampMesh);
+                }
+            });
+        }
+        buildArenaPlatforms();
+
+        // Exact 3D Ground Elevation Function (Supports Flat Floor, Elevated Decks & Sloped Ramps)
+        function getGroundHeightAt(x, z) {
+            let maxH = 0;
+            for (let i = 0; i < platforms.length; i++) {
+                const p = platforms[i];
+                if (x >= p.minX && x <= p.maxX && z >= p.minZ && z <= p.maxZ) {
+                    let h = p.height;
+                    if (p.rampDir === '+X') {
+                        const t = (x - p.minX) / (p.maxX - p.minX);
+                        h = t * p.height;
+                    } else if (p.rampDir === '-X') {
+                        const t = 1 - (x - p.minX) / (p.maxX - p.minX);
+                        h = t * p.height;
+                    }
+                    if (h > maxH) maxH = h;
+                }
+            }
+            return maxH;
+        }
+
+        // ==========================================
+        // 4. SIMULATION PARAMETERS & DEV PATCHES
+        // ==========================================
+        const sim = {
+            started: false,
+            recoilMult: 1.0,
+            powerMult: 1.0,
+            gravityMult: 1.0,
+            baseGravity: 28.0,
+            slowMo: false,
+            screenShake: 0,
+            hitStop: 0,
+            kills: 0,
+            patchIndex: 0,
+            autoPatchTimer: 22.0
+        };
+
+        const DEV_PATCHES = [
+            {
+                name: 'NOMINAL_KERNEL',
+                quote: '"yo gemini 4 neon, push the robo-dog railgun sim to full 3D with real IK legs!"',
+                apply: () => {}
+            },
+            {
+                name: 'PATCH_01: UNCAP_RECOIL_3D',
+                quote: '"uncapped the 3D Newtonian recoil thruster! aim at the floor and launch onto the sniper deck!"',
+                apply: () => { updateSliders(2.75, sim.powerMult, sim.gravityMult); }
+            },
+            {
+                name: 'BUG_02: LOW_G_CHAMBER',
+                quote: '"whoops set chamber gravity to 0.35G... robo-dog air-time physics looking sick tho"',
+                apply: () => { updateSliders(sim.recoilMult, sim.powerMult, 0.35); }
+            },
+            {
+                name: 'PATCH_03: OVERCHARGE_COILS',
+                quote: '"overclocked the dorsal railgun capacitors to 2.4x output! watch the shockwaves!"',
+                apply: () => { updateSliders(1.6, 2.4, 1.0); }
+            },
+            {
+                name: 'BUG_04: DRONE_SWARM_SPAWN',
+                quote: '"accidentally left the drone factory loop running — spawning rogue targets!"',
+                apply: () => { spawnDroneWave(4); spawnBarrelCluster(3); }
+            }
+        ];
+
+        // ==========================================
+        // 5. 3D ARTICULATED QUADRUPED (K9-UNIT) & IK
+        // ==========================================
+        const k9 = {
+            pos: new THREE.Vector3(0, 1.65, 16),
+            vel: new THREE.Vector3(0, 0, 0),
+            yaw: Math.PI, // Facing -Z (into the arena)
+            pitch: 0,
+            roll: 0,
+            rideHeight: 1.55,
+            grounded: false,
+            jumpsLeft: 2,
+            bracing: false,
+
+            // Dorsal Railgun Turret State
+            turretYaw: Math.PI,
+            turretPitch: 0,
+            recoilKick: 0,
+            charging: false,
+            charge: 0,
+            coilSpin: 0,
+
+            // Gait & Animation
+            gaitTime: 0,
+            tailTime: 0
+        };
+
+        // Build Hierarchical 3D K9 Mesh
+        const k9Root = new THREE.Group();
+        scene.add(k9Root);
+
+        // Chassis Torso Group
+        const torsoGroup = new THREE.Group();
+        k9Root.add(torsoGroup);
+
+        // Main Carbon Spine & Armored Flanks
+        const mainHull = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.58, 2.35), matCarbon);
+        mainHull.castShadow = true;
+        mainHull.receiveShadow = true;
+        torsoGroup.add(mainHull);
+
+        const upperCarapace = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.24, 2.1), matArmorSlate);
+        upperCarapace.position.set(0, 0.32, -0.05);
+        upperCarapace.castShadow = true;
+        torsoGroup.add(upperCarapace);
+
+        // Glowing Side Neon Ribs
+        [-0.64, 0.64].forEach(sx => {
+            const sideStripe = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, 1.75), matNeonCyan);
+            sideStripe.position.set(sx, 0.12, 0);
+            torsoGroup.add(sideStripe);
+        });
+
+        // Articulated Sensor Head & Visor (Forward is +Z in local k9 space)
+        const headGroup = new THREE.Group();
+        headGroup.position.set(0, 0.24, 1.38);
+        torsoGroup.add(headGroup);
+
+        const headBlock = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.44, 0.72), matArmorSlate);
+        headBlock.castShadow = true;
+        headGroup.add(headBlock);
+
+        const visorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.14, 0.22), matNeonCyan);
+        visorMesh.position.set(0, 0.05, 0.32);
+        headGroup.add(visorMesh);
+
+        // Sensor Ears / Antennae
+        [-0.24, 0.24].forEach(ex => {
+            const ear = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.28, 0.16), matCarbon);
+            ear.position.set(ex, 0.3, -0.15);
+            ear.rotation.x = -0.25;
+            headGroup.add(ear);
+        });
+
+        // Cybernetic Tail
+        const tailGroup = new THREE.Group();
+        tailGroup.position.set(0, 0.22, -1.2);
+        torsoGroup.add(tailGroup);
+        const tailMesh = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.95), matNeonCyan);
+        tailMesh.position.set(0, 0.15, -0.42);
+        tailMesh.rotation.x = 0.35;
+        tailGroup.add(tailMesh);
+
+        // Chassis Underglow Point Light
+        const chassisLight = new THREE.PointLight(0x00f3ff, 1.1, 8);
+        chassisLight.position.set(0, -0.2, 0);
+        torsoGroup.add(chassisLight);
+
+        // ==========================================
+        // 6. DORSAL 3-AXIS ELECTROMAGNETIC RAILGUN
+        // ==========================================
+        const turretBaseGroup = new THREE.Group();
+        turretBaseGroup.position.set(0, 0.48, -0.1);
+        k9Root.add(turretBaseGroup);
+
+        const turretRing = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.54, 0.22, 16), matCarbon);
+        turretBaseGroup.add(turretRing);
+
+        const turretPitchGroup = new THREE.Group();
+        turretPitchGroup.position.set(0, 0.26, 0);
+        turretBaseGroup.add(turretPitchGroup);
+
+        const gunSlideGroup = new THREE.Group();
+        turretPitchGroup.add(gunSlideGroup);
+
+        // Heavy Breech Housing
+        const breechMesh = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.44, 1.25), matArmorSlate);
+        breechMesh.position.set(0, 0, -0.15);
+        breechMesh.castShadow = true;
+        gunSlideGroup.add(breechMesh);
+
+        // Twin Electromagnetic Accelerator Rails (Extending along +Z)
+        const railTop = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 2.25), matCarbon);
+        railTop.position.set(0, 0.14, 1.25);
+        railTop.castShadow = true;
+        gunSlideGroup.add(railTop);
+
+        const railBot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 2.25), matCarbon);
+        railBot.position.set(0, -0.14, 1.25);
+        railBot.castShadow = true;
+        gunSlideGroup.add(railBot);
+
+        // Glowing Plasma Core Strip Between Rails
+        const railCoreMat = new THREE.MeshStandardMaterial({
+            color: 0x00f3ff,
+            emissive: 0x00f3ff,
+            emissiveIntensity: 1.2
+        });
+        const railCoreMesh = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 2.15), railCoreMat);
+        railCoreMesh.position.set(0, 0, 1.25);
+        gunSlideGroup.add(railCoreMesh);
+
+        // Spinning Capacitor Rings along Barrel
+        const capacitorRings = [];
+        [0.65, 1.15, 1.65, 2.1].forEach(zPos => {
+            const ring = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.035, 8, 16), matNeonCyan);
+            ring.position.set(0, 0, zPos);
+            gunSlideGroup.add(ring);
+            capacitorRings.push(ring);
+        });
+
+        // Muzzle Charge Orb & Dynamic Point Light
+        const muzzleOrb = new THREE.Mesh(
+            new THREE.SphereGeometry(0.18, 16, 16),
+            new THREE.MeshBasicMaterial({ color: 0xffffff })
+        );
+        muzzleOrb.position.set(0, 0, 2.45);
+        muzzleOrb.scale.setScalar(0.001);
+        gunSlideGroup.add(muzzleOrb);
+
+        const muzzleLight = new THREE.PointLight(0x00f3ff, 0, 18);
+        muzzleLight.position.set(0, 0, 2.55);
+        gunSlideGroup.add(muzzleLight);
+
+        // 3D Laser Targeting Sight Line & Surface Reticle
+        const laserLineGeo = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(0, 0, 0),
+            new THREE.Vector3(0, 0, 1)
+        ]);
+        const laserLineMat = new THREE.LineBasicMaterial({ color: 0xff007f, transparent: true, opacity: 0.65 });
+        const laserSightLine = new THREE.Line(laserLineGeo, laserLineMat);
+        scene.add(laserSightLine);
+
+        const laserReticle = new THREE.Mesh(
+            new THREE.RingGeometry(0.16, 0.28, 24),
+            new THREE.MeshBasicMaterial({ color: 0xff007f, side: THREE.DoubleSide })
+        );
+        scene.add(laserReticle);
+
+        // ==========================================
+        // 7. 4 ARTICULATED 3D IK QUADRUPED LEGS
+        // ==========================================
+        const UPPER_LEN = 0.92;
+        const LOWER_LEN = 0.98;
+
+        const legs = [
+            { id: 'FL', side:  1, isFront: true,  hipLocal: new THREE.Vector3( 0.66, -0.1,  0.88), footPos: new THREE.Vector3(), stepStart: new THREE.Vector3(), stepTarget: new THREE.Vector3(), progress: 1, stepping: false },
+            { id: 'FR', side: -1, isFront: true,  hipLocal: new THREE.Vector3(-0.66, -0.1,  0.88), footPos: new THREE.Vector3(), stepStart: new THREE.Vector3(), stepTarget: new THREE.Vector3(), progress: 1, stepping: false },
+            { id: 'RL', side:  1, isFront: false, hipLocal: new THREE.Vector3( 0.66, -0.1, -0.88), footPos: new THREE.Vector3(), stepStart: new THREE.Vector3(), stepTarget: new THREE.Vector3(), progress: 1, stepping: false },
+            { id: 'RR', side: -1, isFront: false, hipLocal: new THREE.Vector3(-0.66, -0.1, -0.88), footPos: new THREE.Vector3(), stepStart: new THREE.Vector3(), stepTarget: new THREE.Vector3(), progress: 1, stepping: false }
+        ];
+
+        // Create 3D Visual Meshes for each Leg (Hip Joint, Thigh Strut, Knee Actuator, Shin Piston, Ground Paw/Clamp)
+        legs.forEach(leg => {
+            leg.hipJoint = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), matArmorSlate);
+            scene.add(leg.hipJoint);
+
+            leg.thighMesh = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, UPPER_LEN), matArmorSlate);
+            leg.thighMesh.castShadow = true;
+            scene.add(leg.thighMesh);
+
+            leg.kneeJoint = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), matNeonCyan);
+            scene.add(leg.kneeJoint);
+
+            leg.shinMesh = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, LOWER_LEN), matCarbon);
+            leg.shinMesh.castShadow = true;
+            scene.add(leg.shinMesh);
+
+            leg.pawMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.16, 8), matNeonCyan);
+            leg.pawMesh.castShadow = true;
+            scene.add(leg.pawMesh);
+        });
+
+        function resetLegsToCurrentPose() {
+            const rotY = new THREE.Matrix4().makeRotationY(k9.yaw);
+            legs.forEach(leg => {
+                const hipWorld = leg.hipLocal.clone().applyMatrix4(rotY).add(k9.pos);
+                const groundY = getGroundHeightAt(hipWorld.x, hipWorld.z);
+                leg.footPos.set(hipWorld.x, groundY + 0.08, hipWorld.z);
+                leg.stepTarget.copy(leg.footPos);
+                leg.stepStart.copy(leg.footPos);
+                leg.progress = 1;
+                leg.stepping = false;
+            });
+        }
+        resetLegsToCurrentPose();
+
+        // Analytical 3D 2-Bone Inverse Kinematics Solver
+        function updateLeg3DIK(leg, hipWorld) {
+            const footWorld = leg.footPos;
+            const toFoot = new THREE.Vector3().subVectors(footWorld, hipWorld);
+            let dist = toFoot.length();
+            const maxReach = (UPPER_LEN + LOWER_LEN) * 0.985;
+            const minReach = Math.abs(UPPER_LEN - LOWER_LEN) + 0.08;
+            dist = Math.max(minReach, Math.min(maxReach, dist));
+
+            const dir = toFoot.clone().normalize();
+            const clampedFoot = hipWorld.clone().addScaledVector(dir, dist);
+
+            // Law of Cosines for Knee Angle
+            const cosA = (UPPER_LEN * UPPER_LEN + dist * dist - LOWER_LEN * LOWER_LEN) / (2 * UPPER_LEN * dist);
+            const alpha = Math.acos(Math.max(-1, Math.min(1, cosA)));
+
+            // Digitigrade bend plane: Forward (+Z in local body) for front legs, Backward (-Z) for rear legs
+            const forwardVec = new THREE.Vector3(Math.sin(k9.yaw), 0, Math.cos(k9.yaw));
+            const bendSign = leg.isFront ? 1 : -1;
+            const bendHint = forwardVec.clone().multiplyScalar(bendSign);
+
+            // Orthogonal vector in the leg's sagittal plane
+            const rightAxis = new THREE.Vector3().crossVectors(dir, bendHint);
+            if (rightAxis.lengthSq() < 0.0001) {
+                rightAxis.set(Math.cos(k9.yaw), 0, -Math.sin(k9.yaw));
+            }
+            rightAxis.normalize();
+            const orthoPlane = new THREE.Vector3().crossVectors(rightAxis, dir).normalize();
+
+            const kneePos = hipWorld.clone()
+                .addScaledVector(dir, Math.cos(alpha) * UPPER_LEN)
+                .addScaledVector(orthoPlane, Math.sin(alpha) * UPPER_LEN);
+
+            // Position & Orient 3D Meshes
+            leg.hipJoint.position.copy(hipWorld);
+            leg.kneeJoint.position.copy(kneePos);
+            leg.pawMesh.position.copy(clampedFoot);
+            leg.pawMesh.material = k9.bracing && k9.grounded ? matNeonAmber : matNeonCyan;
+            leg.pawMesh.scale.setScalar(k9.bracing && k9.grounded ? 1.35 : 1.0);
+
+            leg.thighMesh.position.lerpVectors(hipWorld, kneePos, 0.5);
+            leg.thighMesh.lookAt(kneePos);
+
+            leg.shinMesh.position.lerpVectors(kneePos, clampedFoot, 0.5);
+            leg.shinMesh.lookAt(clampedFoot);
+        }
+
+        // ==========================================
+        // 8. 3D DESTRUCTIBLE OBJECTS, DRONES & FX
+        // ==========================================
+        const dynamicObjects = []; // Crates, Volatile Plasma Barrels, Monolith Targets
+        const drones = [];         // Hovering Patrol Security Drones
+        const beams = [];          // 3D Railgun Plasma Beams
+        const shockwaves = [];     // Expanding 3D Shockwave Rings
+        const particles = [];      // 3D Sparks, Shards & Explosion Debris
+
+        const crateGeo = new THREE.BoxGeometry(1.5, 1.5, 1.5);
+        const barrelGeo = new THREE.CylinderGeometry(0.62, 0.62, 1.75, 14);
+        const shardGeo = new THREE.BoxGeometry(0.28, 0.28, 0.28);
+
+        function spawnSupplyCrates(count = 4) {
+            for (let i = 0; i < count; i++) {
+                const x = (Math.random() - 0.5) * 44;
+                const z = (Math.random() - 0.5) * 44;
+                const y = getGroundHeightAt(x, z) + 4 + Math.random() * 6;
+
+                const mesh = new THREE.Mesh(crateGeo, matArmorSlate);
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+
+                // Glowing Cyan Edge Frame
+                const frame = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.14, 1.56), matNeonCyan);
+                mesh.add(frame);
+                mesh.position.set(x, y, z);
+                scene.add(mesh);
+
+                dynamicObjects.push({
+                    type: 'crate',
+                    mesh,
+                    pos: mesh.position,
+                    vel: new THREE.Vector3((Math.random() - 0.5) * 2, 0, (Math.random() - 0.5) * 2),
+                    angVel: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5),
+                    radius: 0.85,
+                    hp: 60
+                });
+            }
+        }
+
+        function spawnBarrelCluster(count = 4) {
+            for (let i = 0; i < count; i++) {
+                const x = (Math.random() - 0.5) * 40;
+                const z = (Math.random() - 0.5) * 40;
+                const y = getGroundHeightAt(x, z) + 2 + Math.random() * 4;
+
+                const matBarrelBody = new THREE.MeshStandardMaterial({ color: 0x3b0a18, roughness: 0.35, metalness: 0.7 });
+                const mesh = new THREE.Mesh(barrelGeo, matBarrelBody);
+                mesh.castShadow = true;
+
+                const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.32, 14), matNeonMagenta);
+                mesh.add(stripe);
+                mesh.position.set(x, y, z);
+                scene.add(mesh);
+
+                dynamicObjects.push({
+                    type: 'barrel',
+                    mesh,
+                    pos: mesh.position,
+                    vel: new THREE.Vector3(),
+                    angVel: new THREE.Vector3(),
+                    radius: 0.85,
+                    hp: 25
+                });
+            }
+        }
+
+        function spawnDroneWave(count = 3) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = 22 + Math.random() * 14;
+                const x = Math.max(-36, Math.min(36, Math.cos(angle) * dist));
+                const z = Math.max(-36, Math.min(36, Math.sin(angle) * dist));
+                const y = getGroundHeightAt(x, z) + 4.5 + Math.random() * 3.5;
+
+                const droneGroup = new THREE.Group();
+                const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 1), matCarbon);
+                core.castShadow = true;
+                droneGroup.add(core);
+
+                const halo = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.06, 8, 20), matNeonMagenta);
+                halo.rotation.x = Math.PI / 2;
+                droneGroup.add(halo);
+
+                const eye = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 12), matNeonAmber);
+                eye.position.set(0, 0, 0.85);
+                droneGroup.add(eye);
+
+                droneGroup.position.set(x, y, z);
+                scene.add(droneGroup);
+
+                drones.push({
+                    mesh: droneGroup,
+                    halo,
+                    pos: droneGroup.position,
+                    vel: new THREE.Vector3(),
+                    radius: 1.25,
+                    hp: 75,
+                    phase: Math.random() * Math.PI * 2
+                });
+            }
+        }
+
+        function spawnExplosion3D(center, radius = 9.5, damage = 140) {
+            audio.playExplosion();
+            sim.screenShake = Math.max(sim.screenShake, 1.15);
+
+            // Expanding Shockwave Ring
+            const swMesh = new THREE.Mesh(
+                new THREE.RingGeometry(0.4, 0.85, 32),
+                new THREE.MeshBasicMaterial({ color: 0xffaa00, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+            );
+            swMesh.position.copy(center).add(new THREE.Vector3(0, 0.2, 0));
+            swMesh.rotation.x = -Math.PI / 2;
+            scene.add(swMesh);
+            shockwaves.push({ mesh: swMesh, maxScale: radius * 1.4, life: 0.42, maxLife: 0.42 });
+
+            spawnParticles3D(center, 0xffaa00, 26, 18);
+            spawnParticles3D(center, 0xff007f, 18, 14);
+
+            // Radial Blast Impulse on Dynamic Crates & Barrels
+            dynamicObjects.forEach(obj => {
+                const diff = new THREE.Vector3().subVectors(obj.pos, center);
+                const d = diff.length();
+                if (d < radius && d > 0.01) {
+                    const falloff = 1 - d / radius;
+                    diff.normalize();
+                    obj.vel.addScaledVector(diff, 26 * falloff);
+                    obj.vel.y += 12 * falloff;
+                    obj.angVel.set((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14);
+                    obj.hp -= damage * falloff;
+                }
+            });
+
+            // Radial Blast on Drones
+            drones.forEach(dr => {
+                const diff = new THREE.Vector3().subVectors(dr.pos, center);
+                const d = diff.length();
+                if (d < radius && d > 0.01) {
+                    const falloff = 1 - d / radius;
+                    diff.normalize();
+                    dr.vel.addScaledVector(diff, 24 * falloff);
+                    dr.hp -= damage * falloff;
+                }
+            });
+        }
+
+        function spawnParticles3D(origin, colorHex, count = 16, speed = 14) {
+            const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+            for (let i = 0; i < count; i++) {
+                const m = new THREE.Mesh(shardGeo, mat);
+                m.position.copy(origin);
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.random() * Math.PI;
+                const spd = (0.3 + Math.random() * 0.8) * speed;
+                const vel = new THREE.Vector3(
+                    Math.sin(phi) * Math.cos(theta) * spd,
+                    Math.abs(Math.cos(phi)) * spd + 3.5,
+                    Math.sin(phi) * Math.sin(theta) * spd
+                );
+                scene.add(m);
+                particles.push({ mesh: m, vel, life: 0.45 + Math.random() * 0.4, maxLife: 0.85 });
+            }
+        }
+
+        // ==========================================
+        // 9. 3D RAILGUN RAYCASTING & DISCHARGE
+        // ==========================================
+        const raycaster = new THREE.Raycaster();
+        const mouseNDC = new THREE.Vector2(0, 0);
+        const aimWorldPoint = new THREE.Vector3(0, 1.5, -15);
+
+        function computeAimPoint() {
+            raycaster.setFromCamera(mouseNDC, camera);
+            const targetMeshes = [
+                floorMesh,
+                ...drones.map(d => d.mesh),
+                ...dynamicObjects.map(o => o.mesh)
+            ];
+            const hits = raycaster.intersectObjects(targetMeshes, true);
+            if (hits.length > 0) {
+                aimWorldPoint.copy(hits[0].point);
+            } else {
+                raycaster.ray.at(65, aimWorldPoint);
+            }
+        }
+
+        function fireRailgun3D() {
+            if (k9.charge < 0.12) {
+                k9.charge = 0;
+                k9.charging = false;
+                audio.stopCharge();
+                return;
+            }
+
+            const power = k9.charge * sim.powerMult;
+
+            // World Muzzle Position
+            const muzzleWorld = new THREE.Vector3();
+            muzzleOrb.getWorldPosition(muzzleWorld);
+
+            // Firing Direction Vector
+            const fireDir = new THREE.Vector3().subVectors(aimWorldPoint, muzzleWorld).normalize();
+            const maxRange = 95;
+            let endPoint = muzzleWorld.clone().addScaledVector(fireDir, maxRange);
+
+            // Step Raycast against Arena Floor, Platforms & Walls
+            for (let d = 0.5; d <= maxRange; d += 0.45) {
+                const testPt = muzzleWorld.clone().addScaledVector(fireDir, d);
+                if (Math.abs(testPt.x) >= ARENA_HALF || Math.abs(testPt.z) >= ARENA_HALF || testPt.y <= getGroundHeightAt(testPt.x, testPt.z)) {
+                    endPoint.copy(testPt);
+                    break;
+                }
+            }
+
+            // Build 3D Volumetric-Style Plasma Beam Cylinder
+            const beamDist = muzzleWorld.distanceTo(endPoint);
+            const beamRadius = 0.08 + power * 0.18;
+            const beamGeo = new THREE.CylinderGeometry(beamRadius, beamRadius, beamDist, 12);
+            beamGeo.rotateX(Math.PI / 2);
+
+            const outerMat = new THREE.MeshBasicMaterial({
+                color: 0x00f3ff,
+                transparent: true,
+                opacity: 0.85
+            });
+            const beamMesh = new THREE.Mesh(beamGeo, outerMat);
+            beamMesh.position.lerpVectors(muzzleWorld, endPoint, 0.5);
+            beamMesh.lookAt(endPoint);
+
+            const coreGeo = new THREE.CylinderGeometry(beamRadius * 0.42, beamRadius * 0.42, beamDist, 8);
+            coreGeo.rotateX(Math.PI / 2);
+            const coreMesh = new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+            beamMesh.add(coreMesh);
+
+            scene.add(beamMesh);
+            beams.push({ mesh: beamMesh, life: 0.45, maxLife: 0.45 });
+
+            // Muzzle & Impact Flash FX
+            muzzleLight.intensity = 8 + power * 10;
+            spawnParticles3D(muzzleWorld, 0x00f3ff, 14, 12);
+            spawnParticles3D(endPoint, 0xff007f, 22, 16);
+
+            const impactRing = new THREE.Mesh(
+                new THREE.RingGeometry(0.2, 0.55, 24),
+                new THREE.MeshBasicMaterial({ color: 0x00f3ff, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
+            );
+            impactRing.position.copy(endPoint).add(new THREE.Vector3(0, 0.08, 0));
+            impactRing.lookAt(muzzleWorld);
+            scene.add(impactRing);
+            shockwaves.push({ mesh: impactRing, maxScale: 4.5 + power * 3.5, life: 0.35, maxLife: 0.35 });
+
+            // Piercing Ray-Sphere Hit Detection against Drones & Physics Objects
+            const rayLine = new THREE.Line3(muzzleWorld, endPoint);
+            const closestPt = new THREE.Vector3();
+            const hitDamage = 65 + power * 140;
+            const hitPad = 0.75 + power * 0.45;
+
+            drones.forEach(dr => {
+                rayLine.closestPointToPoint(dr.pos, true, closestPt);
+                if (closestPt.distanceTo(dr.pos) <= dr.radius + hitPad) {
+                    dr.hp -= hitDamage;
+                    dr.vel.addScaledVector(fireDir, 18 * power);
+                    spawnParticles3D(dr.pos, 0xffaa00, 18, 15);
+                    sim.hitStop = 0.035;
+                }
+            });
+
+            dynamicObjects.forEach(obj => {
+                rayLine.closestPointToPoint(obj.pos, true, closestPt);
+                if (closestPt.distanceTo(obj.pos) <= obj.radius + hitPad) {
+                    obj.hp -= hitDamage;
+                    obj.vel.addScaledVector(fireDir, 24 * power);
+                    obj.vel.y += 6 * power;
+                    obj.angVel.set((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16);
+                    spawnParticles3D(obj.pos, 0x00f3ff, 14, 14);
+                    sim.hitStop = 0.025;
+                }
+            });
+
+            // TRUE 3D NEWTONIAN RECOIL IMPULSE ON K9 CHASSIS
+            const recoilImpulse = 22.5 * power * sim.recoilMult;
+            const braceDamp = (k9.bracing && k9.grounded) ? 0.14 : 1.0;
+
+            k9.vel.addScaledVector(fireDir, -recoilImpulse * braceDamp);
+            if (!k9.bracing || !k9.grounded) {
+                if (recoilImpulse * braceDamp > 6.5) {
+                    k9.grounded = false;
+                }
+            } else {
+                // Ground claw anchor sparks when absorbing massive 3D recoil!
+                legs.forEach(l => spawnParticles3D(l.footPos, 0xffaa00, 4, 6));
+            }
+
+            // Update G-Force Telemetry & Turret Kickback
+            document.getElementById('gForceText').textContent = `${((recoilImpulse * braceDamp) / 9.8).toFixed(1)} G`;
+            k9.recoilKick = 0.65 + power * 0.35;
+            sim.screenShake = Math.max(sim.screenShake, 0.45 + power * 0.55);
+            audio.playRailgunDischarge(power);
+
+            k9.charge = 0;
+            k9.charging = false;
+        }
+
+        // ==========================================
+        // 10. CAMERA ORBIT & INPUT CONTROLS
+        // ==========================================
+        const camOrbit = {
+            yaw: 0,
+            pitch: 0.42,
+            dist: 14.5,
+            isDragging: false,
+            lastX: 0,
+            lastY: 0,
+            smoothTarget: new THREE.Vector3()
+        };
+
+        const keys = {};
+
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (!sim.started) return;
+
+            if (e.code === 'Space' && !e.repeat) {
+                e.preventDefault();
+                triggerJump3D();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+            if (camOrbit.isDragging) {
+                const dx = e.clientX - camOrbit.lastX;
+                const dy = e.clientY - camOrbit.lastY;
+                camOrbit.yaw -= dx * 0.0065;
+                camOrbit.pitch = Math.max(0.14, Math.min(1.25, camOrbit.pitch + dy * 0.0055));
+                camOrbit.lastX = e.clientX;
+                camOrbit.lastY = e.clientY;
+            }
+        });
+
+        renderer.domElement.addEventListener('mousedown', (e) => {
+            if (!sim.started) return;
+            audio.init();
+            if (e.button === 0) {
+                k9.charging = true;
+            } else if (e.button === 2) {
+                camOrbit.isDragging = true;
+                camOrbit.lastX = e.clientX;
+                camOrbit.lastY = e.clientY;
+            }
+        });
+
+        window.addEventListener('mouseup', (e) => {
+            if (e.button === 0 && k9.charging) {
+                fireRailgun3D();
+            } else if (e.button === 2) {
+                camOrbit.isDragging = false;
+            }
+        });
+
+        renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
+
+        renderer.domElement.addEventListener('wheel', (e) => {
+            camOrbit.dist = Math.max(7.5, Math.min(28, camOrbit.dist + e.deltaY * 0.01));
+        }, { passive: true });
+
+        // Touch Support for Aiming & Firing
+        renderer.domElement.addEventListener('touchstart', (e) => {
+            if (!sim.started) return;
+            const t = e.touches[0];
+            mouseNDC.x = (t.clientX / window.innerWidth) * 2 - 1;
+            mouseNDC.y = -(t.clientY / window.innerHeight) * 2 + 1;
+            audio.init();
+            k9.charging = true;
+        }, { passive: true });
+
+        renderer.domElement.addEventListener('touchmove', (e) => {
+            const t = e.touches[0];
+            mouseNDC.x = (t.clientX / window.innerWidth) * 2 - 1;
+            mouseNDC.y = -(t.clientY / window.innerHeight) * 2 + 1;
+        }, { passive: true });
+
+        renderer.domElement.addEventListener('touchend', () => {
+            if (k9.charging) fireRailgun3D();
+        });
+
+        function triggerJump3D() {
+            if (k9.jumpsLeft > 0) {
+                audio.init();
+                const isDouble = !k9.grounded;
+                k9.vel.y = isDouble ? 12.5 : 14.2;
+                k9.grounded = false;
+                k9.jumpsLeft--;
+                audio.playServoStep(false);
+                spawnParticles3D(k9.pos, isDouble ? 0xff007f : 0x00f3ff, 14, 8);
+            }
+        }
+
+        // ==========================================
+        // 11. UI & DEV SANDBOX WIRING
+        // ==========================================
+        function updateSliders(rec, pow, grav) {
+            sim.recoilMult = rec;
+            sim.powerMult = pow;
+            sim.gravityMult = grav;
+            document.getElementById('recoilSlider').value = rec;
+            document.getElementById('powerSlider').value = pow;
+            document.getElementById('gravSlider').value = grav;
+            document.getElementById('recoilLabel').textContent = `${rec.toFixed(2)}x`;
+            document.getElementById('powerLabel').textContent = `${pow.toFixed(2)}x`;
+            document.getElementById('gravLabel').textContent = `${grav.toFixed(1)}G`;
+        }
+
+        document.getElementById('bootSimBtn').addEventListener('click', () => {
+            audio.init();
+            sim.started = true;
+            document.getElementById('bootOverlay').classList.add('hidden');
+            spawnSupplyCrates(5);
+            spawnBarrelCluster(4);
+            spawnDroneWave(3);
+        });
+
+        const devDrawer = document.getElementById('devDrawer');
+        document.getElementById('toggleDevDrawerBtn').addEventListener('click', () => devDrawer.classList.toggle('hidden'));
+        document.getElementById('closeDevDrawerBtn').addEventListener('click', () => devDrawer.classList.add('hidden'));
+
+        document.getElementById('recoilSlider').addEventListener('input', e => updateSliders(parseFloat(e.target.value), sim.powerMult, sim.gravityMult));
+        document.getElementById('powerSlider').addEventListener('input', e => updateSliders(sim.recoilMult, parseFloat(e.target.value), sim.gravityMult));
+        document.getElementById('gravSlider').addEventListener('input', e => updateSliders(sim.recoilMult, sim.powerMult, parseFloat(e.target.value)));
+
+        document.getElementById('spawnWaveBtn').addEventListener('click', () => spawnDroneWave(3));
+        document.getElementById('spawnCratesBtn').addEventListener('click', () => spawnSupplyCrates(4));
+        document.getElementById('spawnBarrelsBtn').addEventListener('click', () => spawnBarrelCluster(4));
+        document.getElementById('resetNominalBtn').addEventListener('click', () => {
+            updateSliders(1.0, 1.0, 1.0);
+            document.getElementById('activePatchName').textContent = 'NOMINAL_KERNEL';
+        });
+
+        document.getElementById('slowMoBtn').addEventListener('click', (e) => {
+            sim.slowMo = !sim.slowMo;
+            e.target.textContent = `BULLET-TIME: ${sim.slowMo ? 'ON' : 'OFF'}`;
+        });
+
+        document.getElementById('muteBtn').addEventListener('click', (e) => {
+            audio.init();
+            const muted = audio.toggleMute();
+            e.target.textContent = `SFX: ${muted ? 'OFF' : 'ON'}`;
+        });
+
+        function applyNextDevPatch() {
+            sim.patchIndex = (sim.patchIndex + 1) % DEV_PATCHES.length;
+            const p = DEV_PATCHES[sim.patchIndex];
+            document.getElementById('devTickerText').textContent = p.quote;
+            document.getElementById('activePatchName').textContent = p.name;
+            p.apply();
+        }
+        document.getElementById('nextDevBugBtn').addEventListener('click', applyNextDevPatch);
+
+        // Mobile Controls
+        document.getElementById('mFwdBtn').addEventListener('touchstart', e => { e.preventDefault(); keys['KeyW'] = true; });
+        document.getElementById('mFwdBtn').addEventListener('touchend', () => { keys['KeyW'] = false; });
+        document.getElementById('mLeftBtn').addEventListener('touchstart', e => { e.preventDefault(); keys['KeyA'] = true; });
+        document.getElementById('mLeftBtn').addEventListener('touchend', () => { keys['KeyA'] = false; });
+        document.getElementById('mRightBtn').addEventListener('touchstart', e => { e.preventDefault(); keys['KeyD'] = true; });
+        document.getElementById('mRightBtn').addEventListener('touchend', () => { keys['KeyD'] = false; });
+        document.getElementById('mJumpBtn').addEventListener('touchstart', e => { e.preventDefault(); triggerJump3D(); });
+        document.getElementById('mBraceBtn').addEventListener('touchstart', e => { e.preventDefault(); keys['ShiftLeft'] = true; });
+        document.getElementById('mBraceBtn').addEventListener('touchend', () => { keys['ShiftLeft'] = false; });
+        document.getElementById('mFireBtn').addEventListener('touchstart', e => { e.preventDefault(); audio.init(); k9.charging = true; });
+        document.getElementById('mFireBtn').addEventListener('touchend', () => { if (k9.charging) fireRailgun3D(); });
+
+        // ==========================================
+        // 12. MAIN 3D SIMULATION UPDATE LOOP
+        // ==========================================
+        function shortestAngleDiff(from, to) {
+            let diff = ((to - from + Math.PI) % (Math.PI * 2)) - Math.PI;
+            return diff < -Math.PI ? diff + Math.PI * 2 : diff;
+        }
+
+        function updateSimulation(rawDt) {
+            if (sim.hitStop > 0) {
+                sim.hitStop -= rawDt;
+                return;
+            }
+
+            const timeScale = sim.slowMo ? 0.35 : 1.0;
+            const dt = Math.min(rawDt, 0.04) * timeScale;
+
+            // Camera Orbit Keyboard Shortcuts (Q / E)
+            if (keys['KeyQ']) camOrbit.yaw += 1.6 * rawDt;
+            if (keys['KeyE']) camOrbit.yaw -= 1.6 * rawDt;
+
+            if (!sim.started) {
+                // Idle turntable camera & breathing animation before start
+                camOrbit.yaw += rawDt * 0.25;
+                k9.tailTime += rawDt * 4;
+                tailGroup.rotation.y = Math.sin(k9.tailTime) * 0.35;
+                updateCameraAndIK(rawDt);
+                return;
+            }
+
+            // Dev Prompt Auto-Cycle
+            sim.autoPatchTimer -= rawDt;
+            if (sim.autoPatchTimer <= 0) {
+                sim.autoPatchTimer = 24.0;
+                applyNextDevPatch();
+            }
+
+            // Auto-Replenish Drone Targets if Arena Empties
+            if (drones.length === 0) {
+                spawnDroneWave(3);
+            }
+
+            // Railgun Charging & Capacitor Spin
+            if (k9.charging) {
+                k9.charge = Math.min(1.0, k9.charge + dt * 0.92);
+                audio.updateCharge(k9.charge);
+                sim.screenShake = Math.max(sim.screenShake, k9.charge * 0.14);
+            } else {
+                audio.stopCharge();
+            }
+
+            k9.coilSpin += dt * (2.5 + k9.charge * 26);
+            capacitorRings.forEach((ring, idx) => {
+                ring.rotation.z = k9.coilSpin * (idx % 2 === 0 ? 1 : -1);
+                ring.material = k9.charge > 0.65 ? matNeonMagenta : matNeonCyan;
+            });
+
+            muzzleOrb.scale.setScalar(k9.charging ? (0.1 + k9.charge * 1.15) : 0.001);
+            muzzleLight.intensity = k9.charging ? (k9.charge * 6) : Math.max(0, muzzleLight.intensity - rawDt * 35);
+            railCoreMat.color.setHex(k9.charge > 0.65 ? 0xff007f : 0x00f3ff);
+            railCoreMat.emissive.setHex(k9.charge > 0.65 ? 0xff007f : 0x00f3ff);
+            railCoreMat.emissiveIntensity = 1.2 + k9.charge * 3.5;
+
+            k9.recoilKick *= Math.pow(0.01, dt);
+            gunSlideGroup.position.z = -k9.recoilKick;
+
+            // K9 Movement Relative to Camera Yaw
+            k9.bracing = Boolean(keys['ShiftLeft'] || keys['ShiftRight'] || keys['KeyC']);
+
+            let forwardInput = 0;
+            let strafeInput = 0;
+            if (keys['KeyW'] || keys['ArrowUp']) forwardInput += 1;
+            if (keys['KeyS'] || keys['ArrowDown']) {
+                // S acts as reverse movement, or full brace if holding Shift/C
+                if (!keys['KeyW']) forwardInput -= 0.7;
+                if (!keys['KeyA'] && !keys['KeyD']) k9.bracing = true;
+            }
+            if (keys['KeyA'] || keys['ArrowLeft']) strafeInput -= 1;
+            if (keys['KeyD'] || keys['ArrowRight']) strafeInput += 1;
+
+            const camForward = new THREE.Vector3(-Math.sin(camOrbit.yaw), 0, -Math.cos(camOrbit.yaw));
+            const camRight = new THREE.Vector3(Math.cos(camOrbit.yaw), 0, -Math.sin(camOrbit.yaw));
+
+            const wishDir = new THREE.Vector3()
+                .addScaledVector(camForward, forwardInput)
+                .addScaledVector(camRight, strafeInput);
+
+            if (wishDir.lengthSq() > 0.001) {
+                wishDir.normalize();
+                const targetYaw = Math.atan2(wishDir.x, wishDir.z);
+                const yawDiff = shortestAngleDiff(k9.yaw, targetYaw);
+                k9.yaw += yawDiff * Math.min(1, dt * 11);
+                k9.roll = Math.max(-0.28, Math.min(0.28, -yawDiff * 0.35));
+            } else {
+                k9.roll *= Math.pow(0.02, dt);
+            }
+
+            const moveSpeed = k9.bracing ? 3.2 : 12.5;
+            if (wishDir.lengthSq() > 0.001) {
+                const accel = k9.grounded ? 68 : 26;
+                k9.vel.x += wishDir.x * accel * dt;
+                k9.vel.z += wishDir.z * accel * dt;
+                const horizSpeed = Math.hypot(k9.vel.x, k9.vel.z);
+                if (horizSpeed > moveSpeed && k9.grounded) {
+                    k9.vel.x = (k9.vel.x / horizSpeed) * moveSpeed;
+                    k9.vel.z = (k9.vel.z / horizSpeed) * moveSpeed;
+                }
+            } else {
+                const damping = k9.grounded ? (k9.bracing ? 0.0002 : 0.005) : 0.65;
+                k9.vel.x *= Math.pow(damping, dt);
+                k9.vel.z *= Math.pow(damping, dt);
+            }
+
+            // Apply 3D Gravity & Integrate Position
+            const grav = sim.baseGravity * sim.gravityMult;
+            k9.vel.y -= grav * dt;
+            k9.pos.addScaledVector(k9.vel, dt);
+
+            // Arena Perimeter Wall Clamping
+            const wallLimit = ARENA_HALF - 1.6;
+            if (k9.pos.x < -wallLimit) { k9.pos.x = -wallLimit; k9.vel.x = Math.max(0, k9.vel.x); }
+            if (k9.pos.x > wallLimit)  { k9.pos.x = wallLimit;  k9.vel.x = Math.min(0, k9.vel.x); }
+            if (k9.pos.z < -wallLimit) { k9.pos.z = -wallLimit; k9.vel.z = Math.max(0, k9.vel.z); }
+            if (k9.pos.z > wallLimit)  { k9.pos.z = wallLimit;  k9.vel.z = Math.min(0, k9.vel.z); }
+
+            // Ground & Ramp Suspension
+            const floorY = getGroundHeightAt(k9.pos.x, k9.pos.z);
+            const targetRide = k9.bracing ? 1.12 : 1.55;
+            k9.rideHeight += (targetRide - k9.rideHeight) * Math.min(1, dt * 16);
+
+            if (k9.pos.y <= floorY + k9.rideHeight && k9.vel.y <= 0.5) {
+                k9.pos.y = floorY + k9.rideHeight;
+                k9.vel.y = 0;
+                k9.grounded = true;
+                k9.jumpsLeft = 2;
+
+                // Estimate Terrain Pitch along K9 Heading
+                const fVec = new THREE.Vector3(Math.sin(k9.yaw), 0, Math.cos(k9.yaw));
+                const hFront = getGroundHeightAt(k9.pos.x + fVec.x * 1.1, k9.pos.z + fVec.z * 1.1);
+                const hBack = getGroundHeightAt(k9.pos.x - fVec.x * 1.1, k9.pos.z - fVec.z * 1.1);
+                const slopePitch = -Math.atan2(hFront - hBack, 2.2);
+                k9.pitch += (slopePitch - k9.pitch) * Math.min(1, dt * 12);
+            } else {
+                k9.grounded = false;
+                const airPitch = Math.max(-0.45, Math.min(0.45, -k9.vel.y * 0.025));
+                k9.pitch += (airPitch - k9.pitch) * Math.min(1, dt * 8);
+            }
+
+            // Update Telemetry HUD
+            const totalSpeed = k9.vel.length();
+            document.getElementById('velText').textContent = `${totalSpeed.toFixed(1)} m/s`;
+            document.getElementById('chargePctText').textContent = `${Math.round(k9.charge * 100)}%`;
+            document.getElementById('chargeBar').style.width = `${k9.charge * 100}%`;
+            document.getElementById('killsText').textContent = String(sim.kills).padStart(2, '0');
+
+            const braceEl = document.getElementById('braceStatusText');
+            if (k9.bracing && k9.grounded) {
+                braceEl.textContent = 'STANCE: CLAW-ANCHORED (86% DAMP)';
+                braceEl.className = 'text-[10px] font-bold text-amber-400';
+            } else if (!k9.grounded) {
+                braceEl.textContent = 'STANCE: AIRBORNE (NEWTONIAN THRUST)';
+                braceEl.className = 'text-[10px] font-bold text-fuchsia-400';
+            } else {
+                braceEl.textContent = 'STANCE: AGILE';
+                braceEl.className = 'text-[10px] font-bold text-cyan-300';
+            }
+
+            // Update Camera, 3D IK Legs & Dorsal Turret
+            updateCameraAndIK(dt);
+
+            // Update 3D Dynamic Physics Objects (Crates & Volatile Barrels)
+            for (let i = dynamicObjects.length - 1; i >= 0; i--) {
+                const obj = dynamicObjects[i];
+                obj.vel.y -= grav * dt;
+                obj.pos.addScaledVector(obj.vel, dt);
+                obj.mesh.rotation.x += obj.angVel.x * dt;
+                obj.mesh.rotation.y += obj.angVel.y * dt;
+                obj.mesh.rotation.z += obj.angVel.z * dt;
+                obj.angVel.multiplyScalar(Math.pow(0.15, dt));
+
+                // Arena Walls
+                if (Math.abs(obj.pos.x) > ARENA_HALF - obj.radius) {
+                    obj.pos.x = Math.sign(obj.pos.x) * (ARENA_HALF - obj.radius);
+                    obj.vel.x *= -0.55;
+                }
+                if (Math.abs(obj.pos.z) > ARENA_HALF - obj.radius) {
+                    obj.pos.z = Math.sign(obj.pos.z) * (ARENA_HALF - obj.radius);
+                    obj.vel.z *= -0.55;
+                }
+
+                // Floor & Platform Collision
+                const gY = getGroundHeightAt(obj.pos.x, obj.pos.z) + obj.radius;
+                if (obj.pos.y <= gY) {
+                    obj.pos.y = gY;
+                    if (obj.vel.y < -2.5) obj.vel.y *= -0.35;
+                    else obj.vel.y = 0;
+                    obj.vel.x *= Math.pow(0.015, dt);
+                    obj.vel.z *= Math.pow(0.015, dt);
+                }
+
+                if (obj.hp <= 0) {
+                    scene.remove(obj.mesh);
+                    if (obj.type === 'barrel') {
+                        spawnExplosion3D(obj.pos, 11.5, 160);
+                    } else {
+                        audio.playServoStep(true);
+                        spawnParticles3D(obj.pos, 0x00f3ff, 18, 13);
+                    }
+                    sim.kills++;
+                    dynamicObjects.splice(i, 1);
+                }
+            }
+
+            // Update Hovering Security Drones
+            for (let i = drones.length - 1; i >= 0; i--) {
+                const dr = drones[i];
+                dr.phase += dt * 3.2;
+                dr.halo.rotation.z += dt * 3.5;
+
+                // Patrol Orbit around Arena Center / K9
+                const desiredY = getGroundHeightAt(dr.pos.x, dr.pos.z) + 4.2 + Math.sin(dr.phase) * 0.85;
+                const toK9 = new THREE.Vector3().subVectors(k9.pos, dr.pos);
+                const horizDist = Math.hypot(toK9.x, toK9.z) || 1;
+                if (horizDist > 14) {
+                    dr.vel.x += (toK9.x / horizDist) * 8 * dt;
+                    dr.vel.z += (toK9.z / horizDist) * 8 * dt;
+                } else {
+                    // Strafe tangentially
+                    dr.vel.x += (-toK9.z / horizDist) * 6 * dt;
+                    dr.vel.z += (toK9.x / horizDist) * 6 * dt;
+                }
+                dr.vel.y += (desiredY - dr.pos.y) * 9 * dt;
+                dr.vel.multiplyScalar(Math.pow(0.25, dt));
+                dr.pos.addScaledVector(dr.vel, dt);
+                dr.mesh.lookAt(k9.pos);
+
+                if (dr.hp <= 0) {
+                    scene.remove(dr.mesh);
+                    spawnExplosion3D(dr.pos, 8.5, 110);
+                    sim.kills++;
+                    drones.splice(i, 1);
+                }
+            }
+
+            // Update Beams, Shockwaves & Particles
+            for (let i = beams.length - 1; i >= 0; i--) {
+                const b = beams[i];
+                b.life -= dt;
+                const alpha = Math.max(0, b.life / b.maxLife);
+                b.mesh.material.opacity = alpha;
+                b.mesh.scale.set(alpha, alpha, 1);
+                if (b.life <= 0) {
+                    scene.remove(b.mesh);
+                    beams.splice(i, 1);
+                }
+            }
+
+            for (let i = shockwaves.length - 1; i >= 0; i--) {
+                const sw = shockwaves[i];
+                sw.life -= dt;
+                const t = 1 - Math.max(0, sw.life / sw.maxLife);
+                const s = 0.5 + sw.maxScale * (1 - Math.pow(1 - t, 3));
+                sw.mesh.scale.setScalar(s);
+                sw.mesh.material.opacity = 1 - t;
+                if (sw.life <= 0) {
+                    scene.remove(sw.mesh);
+                    shockwaves.splice(i, 1);
+                }
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.vel.y -= grav * 0.7 * dt;
+                p.mesh.position.addScaledVector(p.vel, dt);
+                p.mesh.rotation.x += 6 * dt;
+                p.mesh.rotation.y += 6 * dt;
+                p.life -= dt;
+                p.mesh.scale.setScalar(Math.max(0.01, p.life / p.maxLife));
+                if (p.life <= 0) {
+                    scene.remove(p.mesh);
+                    particles.splice(i, 1);
+                }
+            }
+        }
+
+        function updateCameraAndIK(dt) {
+            // Smooth Third-Person Orbit Camera around K9
+            camOrbit.smoothTarget.lerp(new THREE.Vector3(k9.pos.x, k9.pos.y + 1.1, k9.pos.z), Math.min(1, dt * 12));
+            const camX = camOrbit.smoothTarget.x + Math.sin(camOrbit.yaw) * Math.cos(camOrbit.pitch) * camOrbit.dist;
+            const camY = Math.max(1.2, camOrbit.smoothTarget.y + Math.sin(camOrbit.pitch) * camOrbit.dist);
+            const camZ = camOrbit.smoothTarget.z + Math.cos(camOrbit.yaw) * Math.cos(camOrbit.pitch) * camOrbit.dist;
+
+            camera.position.set(camX, camY, camZ);
+            if (sim.screenShake > 0) {
+                camera.position.x += (Math.random() - 0.5) * sim.screenShake;
+                camera.position.y += (Math.random() - 0.5) * sim.screenShake;
+                sim.screenShake = Math.max(0, sim.screenShake - dt * 3.5);
+            }
+            camera.lookAt(camOrbit.smoothTarget);
+
+            // Apply Transform to K9 Root
+            k9Root.position.copy(k9.pos);
+            torsoGroup.rotation.set(k9.pitch, k9.yaw, k9.roll, 'YXZ');
+            turretBaseGroup.rotation.y = k9.yaw;
+
+            // Compute 3D Aim Point & Rotate Dorsal Turret Toward Cursor
+            computeAimPoint();
+            const turretPivotWorld = new THREE.Vector3();
+            turretPitchGroup.getWorldPosition(turretPivotWorld);
+
+            const toTarget = new THREE.Vector3().subVectors(aimWorldPoint, turretPivotWorld);
+            const flatDist = Math.hypot(toTarget.x, toTarget.z) || 0.001;
+            const desiredTurretYaw = Math.atan2(toTarget.x, toTarget.z);
+            const desiredTurretPitch = -Math.atan2(toTarget.y, flatDist);
+
+            k9.turretYaw += shortestAngleDiff(k9.turretYaw, desiredTurretYaw) * Math.min(1, dt * 18);
+            k9.turretPitch += (desiredTurretPitch - k9.turretPitch) * Math.min(1, dt * 18);
+
+            turretBaseGroup.rotation.y = k9.turretYaw;
+            turretPitchGroup.rotation.x = Math.max(-1.15, Math.min(0.95, k9.turretPitch));
+
+            // Head subtly tracks aim yaw
+            const headRelYaw = shortestAngleDiff(k9.yaw, k9.turretYaw);
+            headGroup.rotation.y = Math.max(-0.55, Math.min(0.55, headRelYaw * 0.5));
+
+            // Update 3D Laser Targeting Sight & Surface Reticle
+            const muzzleWorld = new THREE.Vector3();
+            muzzleOrb.getWorldPosition(muzzleWorld);
+            const positions = laserSightLine.geometry.attributes.position.array;
+            positions[0] = muzzleWorld.x; positions[1] = muzzleWorld.y; positions[2] = muzzleWorld.z;
+            positions[3] = aimWorldPoint.x; positions[4] = aimWorldPoint.y; positions[5] = aimWorldPoint.z;
+            laserSightLine.geometry.attributes.position.needsUpdate = true;
+
+            laserReticle.position.copy(aimWorldPoint).add(new THREE.Vector3(0, 0.06, 0));
+            laserReticle.lookAt(muzzleWorld);
+            laserReticle.scale.setScalar(k9.charging ? (1 + k9.charge * 0.8) : 1.0);
+
+            // Quadruped Procedural Gait & 3D IK Stepping
+            k9.tailTime += dt * (4 + k9.vel.length() * 0.4);
+            tailGroup.rotation.y = Math.sin(k9.tailTime) * 0.32;
+
+            const bodyQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(k9.pitch, k9.yaw, k9.roll, 'YXZ'));
+
+            legs.forEach((leg, idx) => {
+                const hipWorld = leg.hipLocal.clone().applyQuaternion(bodyQuat).add(k9.pos);
+
+                if (k9.grounded) {
+                    // Spread stance wider when bracing for recoil
+                    const stanceSpreadX = k9.bracing ? leg.side * 0.32 : 0;
+                    const stanceSpreadZ = k9.bracing ? (leg.isFront ? 0.25 : -0.25) : 0;
+                    const localNeutral = new THREE.Vector3(
+                        leg.hipLocal.x + stanceSpreadX,
+                        0,
+                        leg.hipLocal.z + stanceSpreadZ
+                    ).applyAxisAngle(new THREE.Vector3(0, 1, 0), k9.yaw);
+
+                    const strideLead = new THREE.Vector3(k9.vel.x, 0, k9.vel.z).multiplyScalar(0.16);
+                    const idealX = k9.pos.x + localNeutral.x + strideLead.x;
+                    const idealZ = k9.pos.z + localNeutral.z + strideLead.z;
+                    const idealY = getGroundHeightAt(idealX, idealZ) + 0.08;
+
+                    if (leg.stepping) {
+                        leg.progress += dt * (7.5 + k9.vel.length() * 0.45);
+                        if (leg.progress >= 1) {
+                            leg.progress = 1;
+                            leg.stepping = false;
+                            leg.footPos.copy(leg.stepTarget);
+                            if (k9.vel.length() > 1.2) audio.playServoStep(k9.bracing);
+                        } else {
+                            const t = leg.progress;
+                            const smooth = t * t * (3 - 2 * t);
+                            const lift = Math.sin(t * Math.PI) * (k9.bracing ? 0.22 : 0.48);
+                            leg.footPos.lerpVectors(leg.stepStart, leg.stepTarget, smooth);
+                            leg.footPos.y += lift;
+                        }
+                    } else {
+                        const partnerIdx = (idx + 1) % 4;
+                        const distErr = Math.hypot(leg.footPos.x - idealX, leg.footPos.z - idealZ);
+                        const triggerDist = k9.bracing ? 0.45 : 0.72;
+
+                        if (!legs[partnerIdx].stepping && distErr > triggerDist) {
+                            leg.stepping = true;
+                            leg.progress = 0;
+                            leg.stepStart.copy(leg.footPos);
+                            leg.stepTarget.set(idealX, idealY, idealZ);
+                        } else {
+                            leg.footPos.y = getGroundHeightAt(leg.footPos.x, leg.footPos.z) + 0.08;
+                        }
+                    }
+                } else {
+                    // Airborne dynamic leg tuck
+                    leg.stepping = false;
+                    const airOffset = new THREE.Vector3(leg.hipLocal.x * 1.1, -1.05, leg.hipLocal.z * 0.85)
+                        .applyAxisAngle(new THREE.Vector3(0, 1, 0), k9.yaw);
+                    const targetAirFoot = k9.pos.clone().add(airOffset);
+                    leg.footPos.lerp(targetAirFoot, Math.min(1, dt * 10));
+                }
+
+                updateLeg3DIK(leg, hipWorld);
+            });
+        }
+
+        // ==========================================
+        // 13. BOOTSTRAP ANIMATION LOOP ON WINDOW LOAD
+        // ==========================================
+        let lastTime = 0;
+        function animate3D(timestamp) {
+            const rawDt = (timestamp - lastTime) / 1000 || 0.016;
+            lastTime = timestamp;
+
+            updateSimulation(rawDt);
+            renderer.render(scene, camera);
+
+            requestAnimationFrame(animate3D);
+        }
+
+        window.onload = function () {
+            lastTime = performance.now();
+            requestAnimationFrame(animate3D);
+        };
+    </script>
+</body>
+</html>
